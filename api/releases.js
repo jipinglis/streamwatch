@@ -1,11 +1,14 @@
 /**
  * StreamWatch backend — Vercel Serverless Function.
- * Route: /api/releases  (Vercel maps the file path api/releases.js to this URL)
+ * Route: /api/releases
  *
- * Reads secrets from the Vercel project's Environment Variables:
+ * Secrets (Vercel -> Settings -> Environment Variables):
  *   - WATCHMODE_API_KEY   (primary release source; required)
- *   - TMDB_API_KEY        (plot, cast, image, score; required)
+ *   - TMDB_API_KEY        (enrichment + fallback source; required)
  *   - OMDB_API_KEY        (optional image fallback)
+ *
+ * Primary data = Watchmode per service. If Watchmode returns nothing for a
+ * service (e.g. Apple TV+), we fall back to TMDB's "what's on this provider".
  */
 
 const SERVICE_MATCHERS = [
@@ -16,6 +19,8 @@ const SERVICE_MATCHERS = [
   { id: "netflix", test: (n) => n === "netflix" },
   { id: "paramount", test: (n) => n.includes("paramount+") || n.includes("paramount plus") },
 ];
+
+const TMDB_PROVIDERS = { apple: 350, prime: 9, hbo: 1899, hulu: 15, netflix: 8, paramount: 531 };
 
 const PER_GROUP_CAP = 8;
 const SERVICE_IDS = ["apple", "prime", "hbo", "hulu", "netflix", "paramount"];
@@ -78,6 +83,11 @@ async function omdbPoster(title, year, omdbKey) {
   return null;
 }
 
+function dedupeCrossGroup(out) {
+  const releasedKeys = new Set(out.filter((t) => t.group === "released").map((t) => normKey(t.title)));
+  return out.filter((t) => t.group === "released" || !releasedKeys.has(normKey(t.title)));
+}
+
 async function buildServiceTitles(serviceId, releases, todayIso, tmdbKey, omdbKey) {
   const buckets = { released: [], upcoming: [] };
   const seen = new Set();
@@ -122,8 +132,67 @@ async function buildServiceTitles(serviceId, releases, todayIso, tmdbKey, omdbKe
     }));
     out.push(...mapped);
   }
-  const releasedKeys = new Set(out.filter((t) => t.group === "released").map((t) => normKey(t.title)));
-  return out.filter((t) => t.group === "released" || !releasedKeys.has(normKey(t.title)));
+  return dedupeCrossGroup(out);
+}
+
+async function tmdbDiscoverProvider(kind, providerId, tmdbKey, start, end) {
+  const dateField = kind === "movie" ? "primary_release_date" : "first_air_date";
+  const url = "https://api.themoviedb.org/3/discover/" + kind + "?api_key=" + encodeURIComponent(tmdbKey) +
+    "&watch_region=US&with_watch_providers=" + providerId + "&with_watch_monetization_types=flatrate" +
+    "&sort_by=popularity.desc&include_adult=false" +
+    "&" + dateField + ".gte=" + start + "&" + dateField + ".lte=" + end;
+  try { const j = await getJson(url); return j.results || []; } catch (e) { return []; }
+}
+
+async function buildFromTmdb(serviceId, providerId, tmdbKey, start, end, todayIso) {
+  const [movies, tv] = await Promise.all([
+    tmdbDiscoverProvider("movie", providerId, tmdbKey, start, end),
+    tmdbDiscoverProvider("tv", providerId, tmdbKey, start, end),
+  ]);
+  const items = [];
+  const seen = new Set();
+  const add = (list, kind) => {
+    for (const r of list.slice(0, 10)) {
+      if (seen.has(kind + r.id)) continue;
+      seen.add(kind + r.id);
+      const date = (kind === "movie" ? r.release_date : r.first_air_date) || "";
+      if (date) items.push({ r, kind, date });
+    }
+  };
+  add(movies, "movie");
+  add(tv, "tv");
+
+  const buckets = { released: [], upcoming: [] };
+  for (const it of items) (it.date <= todayIso ? buckets.released : buckets.upcoming).push(it);
+  buckets.released.sort((a, b) => b.date.localeCompare(a.date));
+  buckets.upcoming.sort((a, b) => a.date.localeCompare(b.date));
+
+  const out = [];
+  for (const group of ["released", "upcoming"]) {
+    const top = buckets[group].slice(0, PER_GROUP_CAP);
+    const mapped = await Promise.all(top.map(async ({ r, kind, date }) => {
+      const name = (kind === "movie" ? r.title : r.name) || "Untitled";
+      let plot = (r.overview || "").trim() || "No synopsis available yet.";
+      let imageUrl = r.backdrop_path ? "https://image.tmdb.org/t/p/w780" + r.backdrop_path
+        : r.poster_path ? "https://image.tmdb.org/t/p/w500" + r.poster_path : null;
+      let stars = "Cast TBA";
+      let tagline = null;
+      let score = (r.vote_count || 0) > 0 && typeof r.vote_average === "number"
+        ? Math.round(r.vote_average * 10) : null;
+      const enr = await tmdbEnrich(kind, r.id, tmdbKey);
+      if (enr) {
+        if (enr.overview) plot = enr.overview;
+        stars = enr.stars;
+        tagline = enr.tagline;
+        if (enr.image) imageUrl = enr.image;
+        if (enr.score != null) score = enr.score;
+      }
+      return { service: serviceId, group, title: name, type: kind === "movie" ? "Movie" : "Series",
+        releaseDate: humanDate(date), plot, tagline, stars, imageUrl, score };
+    }));
+    out.push(...mapped);
+  }
+  return dedupeCrossGroup(out);
 }
 
 async function computeReleases() {
@@ -142,17 +211,22 @@ async function computeReleases() {
 
   const perService = await Promise.all(SERVICE_IDS.map(async (sid) => {
     const ids = byService[sid];
-    if (!ids || !ids.length) return [];
-    const url = "https://api.watchmode.com/v1/releases/?apiKey=" + encodeURIComponent(wmKey) +
-      "&source_ids=" + ids.join(",") + "&start_date=" + compact(start) + "&end_date=" + compact(end) +
-      "&types=movie,tv_series&regions=US&limit=250";
-    let releases = [];
-    try {
-      const j = await getJson(url);
-      releases = (j.releases || []).filter((r) => r.source_id == null || ids.includes(r.source_id));
-    } catch (e) { return []; }
-    try { return await buildServiceTitles(sid, releases, todayIso, tmdbKey, omdbKey); }
-    catch (e) { return []; }
+    let wmTitles = [];
+    if (ids && ids.length) {
+      const url = "https://api.watchmode.com/v1/releases/?apiKey=" + encodeURIComponent(wmKey) +
+        "&source_ids=" + ids.join(",") + "&start_date=" + compact(start) + "&end_date=" + compact(end) +
+        "&types=movie,tv_series&regions=US&limit=250";
+      try {
+        const j = await getJson(url);
+        const releases = (j.releases || []).filter((r) => r.source_id == null || ids.includes(r.source_id));
+        wmTitles = await buildServiceTitles(sid, releases, todayIso, tmdbKey, omdbKey);
+      } catch (e) { wmTitles = []; }
+    }
+    if (wmTitles.length === 0 && TMDB_PROVIDERS[sid]) {
+      try { return await buildFromTmdb(sid, TMDB_PROVIDERS[sid], tmdbKey, start, end, todayIso); }
+      catch (e) { return []; }
+    }
+    return wmTitles;
   }));
 
   return { ok: true, source: "watchmode+tmdb", fetchedAt: new Date().toISOString(),
