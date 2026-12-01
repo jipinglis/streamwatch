@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>StreamWatch — New &amp; Upcoming on Your Streaming Services</title>
+    <meta
+      name="description"
+      content="New and upcoming shows and movies across Apple TV+, Prime Video, HBO Max, Hulu, Netflix, and Paramount+."
+    />
+    <style>
+      :root {
+        --bg: #14161f;
+        --card: #1e2130;
+        --border: #2b2f41;
+        --fg: #f5f6fa;
+        --muted: #9aa0b4;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        background:
+          radial-gradient(60% 55% at 18% 0%, rgba(229, 9, 20, 0.12), transparent 60%),
+          radial-gradient(55% 55% at 92% 8%, rgba(0, 168, 225, 0.12), transparent 60%),
+          radial-gradient(50% 55% at 60% 90%, rgba(138, 43, 226, 0.1), transparent 60%),
+          linear-gradient(180deg, #151826, #11131d 60%);
+        background-attachment: fixed;
+        color: var(--fg);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        min-height: 100vh;
+      }
+      a { color: inherit; }
+      .nav {
+        position: sticky; top: 0; z-index: 40;
+        backdrop-filter: blur(14px);
+        background: rgba(17, 19, 29, 0.8);
+        border-bottom: 1px solid var(--border);
+      }
+      .nav-inner {
+        max-width: 1200px; margin: 0 auto; padding: 12px 20px;
+        display: flex; align-items: center; gap: 18px; overflow-x: auto;
+      }
+      .brand { font-weight: 800; font-size: 15px; white-space: nowrap; }
+      .brand .w { background: linear-gradient(90deg, #fb7185, #e879f9, #38bdf8);
+        -webkit-background-clip: text; background-clip: text; color: transparent; }
+      .nav a.svc { font-size: 12px; color: var(--muted); text-decoration: none;
+        white-space: nowrap; padding: 4px 6px; border-radius: 999px; }
+      .nav a.svc:hover { color: #fff; background: rgba(255,255,255,0.06); }
+      .dot { display:inline-block; width:8px; height:8px; border-radius:999px; margin-right:6px; vertical-align:middle; }
+
+      .wrap { max-width: 1200px; margin: 0 auto; padding: 0 20px; }
+      header.hero { padding: 72px 0 24px; }
+      h1 { font-size: clamp(48px, 9vw, 104px); font-weight: 900; margin: 0; letter-spacing: -0.03em; line-height: 0.95; }
+      h1 .w { background: linear-gradient(90deg, #fb7185, #e879f9, #38bdf8);
+        -webkit-background-clip: text; background-clip: text; color: transparent; }
+      .subtitle { margin: 20px 0 0; font-size: clamp(17px, 2.4vw, 22px); color: #cdd2e4; max-width: 640px; }
+      .updated { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+
+      section.service { padding: 48px 0 8px; scroll-margin-top: 72px; }
+      .svc-head { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
+      .svc-bar { width: 6px; height: 40px; border-radius: 999px; }
+      .svc-head h2 { margin: 0; font-size: clamp(26px, 4vw, 36px); font-weight: 800; letter-spacing: -0.02em; }
+      .svc-head .count { margin-top: 2px; font-size: 13px; color: var(--muted); }
+
+      .group-label { font-size: 12px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase;
+        color: #d5d9ea; margin: 24px 0 14px; }
+      .group-label .n { color: var(--muted); font-weight: 500; letter-spacing: 0; margin-left: 8px; text-transform: none; }
+
+      .grid { display: grid; grid-template-columns: 1fr; gap: 18px; }
+      @media (min-width: 640px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+      @media (min-width: 1024px) { .grid { grid-template-columns: repeat(3, 1fr); } }
+      @media (min-width: 1280px) { .grid { grid-template-columns: repeat(4, 1fr); } }
+
+      .card {
+        position: relative; display: flex; flex-direction: column;
+        background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+        overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.25); transition: transform .25s, box-shadow .25s, border-color .25s;
+      }
+      .card:hover { transform: translateY(-4px); border-color: rgba(255,255,255,0.18); box-shadow: 0 18px 40px rgba(0,0,0,0.4); }
+      .accent { position: absolute; left: 0; right: 0; top: 0; height: 2px; opacity: .8; }
+      .banner { height: 140px; width: 100%; object-fit: cover; display: block; background: #0c0e16; }
+      .banner-fallback { height: 140px; width: 100%; display: flex; align-items: center; justify-content: center;
+        text-align: center; padding: 0 14px; }
+      .banner-fallback span { font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: rgba(255,255,255,.95);
+        text-shadow: 0 2px 6px rgba(0,0,0,.5); font-size: 15px; }
+      .body { padding: 16px 18px 18px; display: flex; flex-direction: column; flex: 1; }
+      .title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+      .title-row h3 { margin: 0; font-size: 17px; font-weight: 800; line-height: 1.2; }
+      .type { flex-shrink: 0; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+        border: 1px solid; border-radius: 999px; padding: 2px 8px; }
+      .date { margin-top: 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
+      .tagline { margin: 8px 0 0; font-style: italic; font-size: 13px; color: #aab0c6; }
+      .plot { margin: 10px 0 0; font-size: 13.5px; line-height: 1.5; color: #cdd2e4; }
+      .stars { margin: 12px 0 0; font-size: 12px; color: #9aa0b4; }
+      .stars b { color: #dfe3f0; font-weight: 700; }
+      .pills { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border);
+        display: flex; align-items: center; gap: 8px; }
+      .pill-label { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+      .pill { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 10px; }
+      .pill.good { background: rgba(16,185,129,.15); color: #6ee7b7; }
+      .pill.mid { background: rgba(245,158,11,.15); color: #fcd34d; }
+      .pill.low { background: rgba(244,63,94,.15); color: #fda4af; }
+      .pill.na { background: rgba(120,128,150,.25); color: #c3c8da; }
+
+      .empty { color: var(--muted); font-size: 14px; padding: 2px 0 6px; }
+      .state { max-width: 1200px; margin: 0 auto; padding: 40px 20px; color: var(--muted); font-size: 15px; }
+      footer { border-top: 1px solid var(--border); margin-top: 48px; padding: 26px 0; text-align: center;
+        color: var(--muted); font-size: 12px; }
+    </style>
+  </head>
+  <body>
+    <nav class="nav">
+      <div class="nav-inner" id="nav-inner">
+        <a href="#top" class="brand">Stream<span class="w">Watch</span></a>
+      </div>
+    </nav>
+
+    <header class="hero wrap" id="top">
+      <h1>Stream<span class="w">Watch</span></h1>
+      <p class="subtitle">New &amp; upcoming releases across your streaming services — updated for the next 30 days.</p>
+      <p class="updated" id="updated"></p>
+    </header>
+
+    <main id="main" class="wrap"></main>
+
+    <footer>StreamWatch · Live data via Watchmode &amp; TMDB</footer>
+
+    <script>
+      const SERVICES = [
+        { id: "apple", name: "Apple TV+", color: "#e5e5e7", gradient: "linear-gradient(135deg,#f5f5f7,#8e8e93)" },
+        { id: "prime", name: "Amazon Prime Video", color: "#00A8E1", gradient: "linear-gradient(135deg,#00A8E1,#005f7f)" },
+        { id: "hbo", name: "HBO Max", color: "#a855f7", gradient: "linear-gradient(135deg,#8A2BE2,#4B0082)" },
+        { id: "hulu", name: "Hulu", color: "#1CE783", gradient: "linear-gradient(135deg,#1CE783,#0a7a45)" },
+        { id: "netflix", name: "Netflix", color: "#E50914", gradient: "linear-gradient(135deg,#E50914,#7a0007)" },
+        { id: "paramount", name: "Paramount+", color: "#0064FF", gradient: "linear-gradient(135deg,#0064FF,#003a99)" },
+      ];
+
+      function esc(s) {
+        return String(s == null ? "" : s).replace(/[&<>"]/g, (c) =>
+          ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]),
+        );
+      }
+      function scoreClass(n) {
+        if (typeof n !== "number") return "na";
+        if (n >= 75) return "good";
+        if (n >= 55) return "mid";
+        return "low";
+      }
+      function cardHTML(t, svc) {
+        const img = t.imageUrl
+          ? '<img class="banner" loading="lazy" src="' + esc(t.imageUrl) + '" alt="' + esc(t.title) +
+            ' artwork" onerror="this.outerHTML=\'<div class=&quot;banner-fallback&quot; style=&quot;background-image:' +
+            'linear-gradient(135deg,' + svc.color + ',rgba(0,0,0,.65))&quot;><span>' + esc(t.title) + '</span></div>\'">'
+          : '<div class="banner-fallback" style="background-image:linear-gradient(135deg,' + svc.color +
+            ',rgba(0,0,0,.65))"><span>' + esc(t.title) + "</span></div>";
+        const scoreTxt = typeof t.score === "number" ? t.score + "/100" : "Awaiting reviews";
+        const tagline = t.tagline ? '<p class="tagline">"' + esc(t.tagline) + '"</p>' : "";
+        return (
+          '<article class="card">' +
+          '<div class="accent" style="background:' + svc.color + '"></div>' +
+          img +
+          '<div class="body">' +
+          '<div class="title-row"><h3>' + esc(t.title) + "</h3>" +
+          '<span class="type" style="border-color:' + svc.color + '55;color:' + svc.color + '">' + esc(t.type) + "</span></div>" +
+          '<div class="date">' + esc(t.releaseDate) + "</div>" +
+          tagline +
+          '<p class="plot">' + esc(t.plot) + "</p>" +
+          '<div class="stars"><b>Starring:</b> ' + esc(t.stars) + "</div>" +
+          '<div class="pills"><span class="pill-label">TMDB</span>' +
+          '<span class="pill ' + scoreClass(t.score) + '">' + scoreTxt + "</span></div>" +
+          "</div></article>"
+        );
+      }
+      function groupHTML(label, items, svc) {
+        const cards = items.length
+          ? '<div class="grid">' + items.map((t) => cardHTML(t, svc)).join("") + "</div>"
+          : '<p class="empty">No new titles in this window.</p>';
+        return (
+          '<div class="group-label">' + label + '<span class="n">' + items.length +
+          (items.length === 1 ? " title" : " titles") + "</span></div>" + cards
+        );
+      }
+
+      function render(titles) {
+        const nav = document.getElementById("nav-inner");
+        const main = document.getElementById("main");
+        let navHTML = "";
+        let mainHTML = "";
+        for (const svc of SERVICES) {
+          const mine = titles.filter((t) => t.service === svc.id);
+          const released = mine.filter((t) => t.group === "released");
+          const upcoming = mine.filter((t) => t.group === "upcoming");
+          navHTML +=
+            '<a class="svc" href="#' + svc.id + '"><span class="dot" style="background:' + svc.color + '"></span>' +
+            esc(svc.name) + "</a>";
+          mainHTML +=
+            '<section class="service" id="' + svc.id + '">' +
+            '<div class="svc-head"><div class="svc-bar" style="background:' + svc.gradient + '"></div>' +
+            '<div><h2 style="color:' + svc.color + '">' + esc(svc.name) + "</h2>" +
+            '<div class="count">' + (released.length + upcoming.length) + " tracked titles in the window</div></div></div>" +
+            groupHTML("Just Released — last 30 days", released, svc) +
+            groupHTML("Coming Soon — next 30 days", upcoming, svc) +
+            "</section>";
+        }
+        nav.insertAdjacentHTML("beforeend", navHTML);
+        main.innerHTML = mainHTML;
+      }
+
+      async function load() {
+        const main = document.getElementById("main");
+        main.innerHTML = '<div class="state">Loading the latest releases…</div>';
+        try {
+          const res = await fetch("/api/releases");
+          const data = await res.json();
+          if (!data.ok || !data.titles || !data.titles.length) {
+            main.innerHTML =
+              '<div class="state">Couldn\'t load live releases right now. ' +
+              (data.reason ? "(" + esc(data.reason) + ") " : "") +
+              "Please refresh in a moment.</div>";
+            return;
+          }
+          render(data.titles);
+          if (data.fetchedAt) {
+            document.getElementById("updated").textContent =
+              "Updated " + new Date(data.fetchedAt).toLocaleString();
+          }
+        } catch (e) {
+          main.innerHTML = '<div class="state">Couldn\'t reach the release service. Please refresh in a moment.</div>';
+        }
+      }
+      load();
+    </script>
+  </body>
+</html>
